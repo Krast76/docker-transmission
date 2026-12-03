@@ -1,19 +1,21 @@
-FROM alpine:latest
+FROM alpine:latest AS webui
+ARG WEBUI_VERSION=v1.0.1
+ARG WEBUI_SHA256=0797c3d7c081665bfa876cbc78938204e1c811d5e1d09a3cb7040f365c19aa27
 WORKDIR /opt
-RUN apk update && \
-    apk upgrade && \
-    apk add curl tar
-RUN curl -LO  https://github.com/ronggang/transmission-web-control/archive/v1.6.1.tar.gz && tar -xf v1.6.1.tar.gz
-
+# busybox wget + tar are enough: no apk install needed in this stage
+RUN wget -qO webui.tar.gz "https://github.com/johman10/flood-for-transmission/releases/download/${WEBUI_VERSION}/flood-for-transmission.tar.gz" \
+    && echo "${WEBUI_SHA256}  webui.tar.gz" | sha256sum -c - \
+    && tar -xzf webui.tar.gz
 
 
 FROM alpine:latest
-MAINTAINER Ludovic Logiou <ludovic.logiou@gmail.com>
-RUN apk update && \ 
-    apk upgrade && \
-    apk add transmission-daemon
-COPY --from=0 /opt/transmission-web-control-1.6.1/* /usr/share/transmission/web/
-ADD settings.json /etc/transmission-daemon/settings.json
-EXPOSE 9091
+LABEL maintainer="Ludovic Logiou <ludovic.logiou@gmail.com>"
+RUN apk upgrade --no-cache && \
+    apk add --no-cache transmission-daemon
+COPY --from=webui /opt/flood-for-transmission/ /usr/share/transmission/web/
+# Transmission 4 serves its own UI from public_html by default; point it at flood-for-transmission
+ENV TRANSMISSION_WEB_HOME=/usr/share/transmission/web
+COPY settings.json /etc/transmission-daemon/settings.json
 COPY entrypoint.sh /usr/bin/
+EXPOSE 9091
 ENTRYPOINT ["/usr/bin/entrypoint.sh"]
